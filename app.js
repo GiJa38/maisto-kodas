@@ -30,7 +30,7 @@ const mockRecipes = [
     suitableMeals: ["breakfast", "snack"],
     prepTime: 5,
     cookTime: 5,
-    servings: 1,
+    totalWeight: 230,
     description: "Sotus ir maistingas skrebutis, idealiai tinkantis dienos pradžiai. Gausu sveikųjų riebalų ir baltymų.",
     ingredients: [
       { name: "Pilno grūdo duonos riekė", amount: 1, unit: "vnt" },
@@ -63,7 +63,7 @@ const mockRecipes = [
     suitableMeals: ["lunch", "dinner"],
     prepTime: 10,
     cookTime: 15,
-    servings: 2,
+    totalWeight: 900,
     description: "Greitai paruošiami ir subalansuoti pietūs. Omega-3 riebalų rūgštys iš lašišos ir vitaminų gausa iš brokolių.",
     ingredients: [
       { name: "Lašišos filė", amount: 300, unit: "g" },
@@ -78,14 +78,14 @@ const mockRecipes = [
       "Lašišos filė nusausinkite, supjaustykite į dvi dalis, aptepkite teriyaki padažu ir palikite pasimarinuoti 5 min.",
       "Keptuvėje įkaitinkite alyvuogių aliejų, dėkite lašišą oda žemyn ir kepkite 4-5 minutes, tada apverskite ir kepkite dar 3-4 minutes.",
       "Brokolius išgarinkite arba apvirkite pasūdytame vandenyje apie 4-5 minutes, kol bus minkšti, bet vis dar traškūs.",
-      "Into lėkštes dėkite ryžius, šalia išdėliokite brokolius bei lašišą. Užpilkite likusiu keptuvėje teriyaki padažu ir apibarstykite sezamo sėklomis."
+      "Į lėkštes dėkite ryžius, šalia išdėliokite brokolius bei lašišą. Užpilkite likusiu keptuvėje teriyaki padažu ir apibarstykite sezamo sėklomis."
     ],
     macros: {
-      calories: 590,
-      protein: 38,
-      carbs: 48,
-      fat: 24,
-      fiber: 7
+      calories: 1300,
+      protein: 76,
+      carbs: 122,
+      fat: 50,
+      fiber: 10
     },
     image: ""
   },
@@ -96,7 +96,7 @@ const mockRecipes = [
     suitableMeals: ["lunch", "dinner"],
     prepTime: 15,
     cookTime: 10,
-    servings: 2,
+    totalWeight: 580,
     description: "Lengva, bet soti vakarienė. Mažai angliavandenių, daug baltymų ir gaivių daržovių.",
     ingredients: [
       { name: "Vištienos krūtinėlė", amount: 300, unit: "g" },
@@ -117,11 +117,11 @@ const mockRecipes = [
       "Paruoškite padažą: sumaišykite alyvuogių aliejų su citrinos sultimis ir užpilkite ant salotų prieš patiekiant."
     ],
     macros: {
-      calories: 420,
-      protein: 36,
-      carbs: 8,
-      fat: 28,
-      fiber: 3
+      calories: 880,
+      protein: 78,
+      carbs: 16,
+      fat: 54,
+      fiber: 5
     },
     image: ""
   }
@@ -132,7 +132,7 @@ let state = {
   recipes: [],
   apiKey: "",
   currentRecipeId: null,
-  servingMultiplier: 1.0,
+  cardMacroMode: localStorage.getItem("maistokodas_card_macro_mode") || "per100g", // "per100g" or "total"
   activeFilter: "all",
   searchQuery: "",
   uploadingImages: [] // Array of { id: number, base64: string, mimeType: string }
@@ -203,6 +203,9 @@ function initApp() {
   // Run category restructuring migration
   migrateToNewCategories();
 
+  // Run weight migration for existing recipes without totalWeight
+  migrateRecipeWeights();
+
   // Migrate existing recipes to include fiber if missing
   let migrated = false;
   state.recipes.forEach(recipe => {
@@ -218,6 +221,11 @@ function initApp() {
     saveRecipesToLocalStorage();
   }
 
+  // Sync card macro mode toggle UI with stored preference
+  document.querySelectorAll("#cardMacroModeToggle .macro-toggle-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.getAttribute("data-mode") === state.cardMacroMode);
+  });
+
   // Setup Event Listeners
   setupEventListeners();
 
@@ -230,7 +238,121 @@ function saveRecipesToLocalStorage() {
   localStorage.setItem("maistokodas_recipes", JSON.stringify(state.recipes));
 }
 
-// Help functions
+// Helper: Calculate nutritional values per 100g from total macros and total weight
+function calculatePer100g(macros, totalWeight) {
+  const weight = Number(totalWeight);
+  if (!macros || !weight || weight <= 0) {
+    return { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 };
+  }
+  const factor = 100 / weight;
+  return {
+    calories: Math.round((macros.calories || 0) * factor),
+    protein: Math.round((macros.protein || 0) * factor * 10) / 10,
+    carbs: Math.round((macros.carbs || 0) * factor * 10) / 10,
+    fat: Math.round((macros.fat || 0) * factor * 10) / 10,
+    fiber: Math.round((macros.fiber || 0) * factor * 10) / 10
+  };
+}
+
+// Helper: Estimate total dish weight in grams from ingredients
+function estimateRecipeWeight(recipe) {
+  if (!recipe || !Array.isArray(recipe.ingredients) || recipe.ingredients.length === 0) {
+    return 300;
+  }
+
+  const unitWeightsByKeyword = [
+    { keys: ["vyšnin", "vysnin"], grams: 15 },
+    { keys: ["pomidor"], grams: 120 },
+    { keys: ["avokad"], grams: 150 },
+    { keys: ["kiaušin", "kiausin"], grams: 55 },
+    { keys: ["duon", "baton", "riek"], grams: 35 },
+    { keys: ["agurk"], grams: 150 },
+    { keys: ["svogūn", "svogun"], grams: 100 },
+    { keys: ["česnak", "cesnak"], grams: 5 },
+    { keys: ["brokol"], grams: 300 },
+    { keys: ["citrin", "laim"], grams: 80 },
+    { keys: ["alyvuog"], grams: 4 },
+    { keys: ["banan"], grams: 120 },
+    { keys: ["obuol"], grams: 150 },
+    { keys: ["kriauš", "kriaus"], grams: 150 },
+    { keys: ["apelsin"], grams: 180 },
+    { keys: ["mork"], grams: 80 },
+    { keys: ["bulv"], grams: 120 },
+    { keys: ["paprik"], grams: 150 },
+    { keys: ["cukinij"], grams: 250 },
+    { keys: ["baklažan", "baklazan"], grams: 250 },
+    { keys: ["kopūst", "kopust"], grams: 500 },
+    { keys: ["tortilij", "lavaš", "lavas"], grams: 60 },
+    { keys: ["dešrel", "desrel"], grams: 50 },
+    { keys: ["krūtinėl", "krutinel", "filė", "file"], grams: 200 }
+  ];
+
+  let totalGrams = 0;
+
+  recipe.ingredients.forEach(ing => {
+    const amount = parseFloat(ing.amount);
+    if (!amount || isNaN(amount) || amount <= 0) return;
+
+    const unit = (ing.unit || "").trim().toLowerCase();
+    const name = (ing.name || "").trim().toLowerCase();
+
+    if (/^(kg|kilogram\w*)\.?$/.test(unit)) {
+      totalGrams += amount * 1000;
+    } else if (/^(g|gr|gram\w*)\.?$/.test(unit)) {
+      // Dry grains/pasta absorb water during cooking (~2.2x weight)
+      if (name.includes("nevirt") || name.includes("saus")) {
+        totalGrams += amount * 2.2;
+      } else {
+        totalGrams += amount;
+      }
+    } else if (/^(ml|mililitr\w*)\.?$/.test(unit)) {
+      totalGrams += amount;
+    } else if (/^(l|litr\w*)\.?$/.test(unit)) {
+      totalGrams += amount * 1000;
+    } else if (unit.includes("šaukštel") || unit.includes("saukstel") || unit.includes("arbat") || unit.includes("a.š") || unit.includes("a. š")) {
+      totalGrams += amount * 5;
+    } else if (unit.includes("šaukšt") || unit.includes("saukst") || unit.includes("valg") || unit.includes("v.š") || unit.includes("v. š")) {
+      totalGrams += amount * 15;
+    } else if (unit.includes("stikl") || unit.includes("puod")) {
+      totalGrams += amount * 200;
+    } else if (unit.includes("skilt")) {
+      totalGrams += amount * 5;
+    } else if (unit.includes("sauj")) {
+      totalGrams += amount * 30;
+    } else if (unit.includes("žiupsn") || unit.includes("ziupsn")) {
+      totalGrams += amount * 1;
+    } else if (unit.includes("pak") || unit.includes("indel") || unit.includes("skard")) {
+      totalGrams += amount * 200;
+    } else {
+      // Count-based units (vnt, riekė, galva, etc.)
+      const match = unitWeightsByKeyword.find(item =>
+        item.keys.some(key => name.includes(key) || unit.includes(key))
+      );
+      totalGrams += amount * (match ? match.grams : 50);
+    }
+  });
+
+  if (totalGrams < 20) {
+    const kcal = recipe.macros && recipe.macros.calories ? recipe.macros.calories : 300;
+    return Math.max(100, Math.round(kcal / 1.5));
+  }
+
+  return Math.round(totalGrams);
+}
+
+// Migrate existing recipes to ensure totalWeight is populated
+function migrateRecipeWeights() {
+  let migrated = false;
+  state.recipes.forEach(recipe => {
+    if (!recipe.totalWeight || isNaN(recipe.totalWeight) || Number(recipe.totalWeight) <= 0) {
+      recipe.totalWeight = estimateRecipeWeight(recipe);
+      migrated = true;
+    }
+  });
+  if (migrated) {
+    saveRecipesToLocalStorage();
+  }
+}
 
 // Event Listeners Configuration
 function setupEventListeners() {
@@ -312,9 +434,17 @@ function setupEventListeners() {
   // Process recipe btn
   document.getElementById("processRecipeBtn").addEventListener("click", processRecipeWithAI);
 
-  // Servings Controller
-  document.getElementById("servingsMinus").addEventListener("click", () => adjustMultiplier(-1));
-  document.getElementById("servingsPlus").addEventListener("click", () => adjustMultiplier(1));
+  // Card Macro Mode Toggle (100g vs Total Weight)
+  const macroToggleBtns = document.querySelectorAll("#cardMacroModeToggle .macro-toggle-btn");
+  macroToggleBtns.forEach(btn => {
+    btn.addEventListener("click", () => {
+      const mode = btn.getAttribute("data-mode");
+      state.cardMacroMode = mode;
+      localStorage.setItem("maistokodas_card_macro_mode", mode);
+      macroToggleBtns.forEach(b => b.classList.toggle("active", b === btn));
+      renderRecipesGrid();
+    });
+  });
 
   // Search & Filters
   document.getElementById("searchInput").addEventListener("input", (e) => {
@@ -342,6 +472,18 @@ function setupEventListeners() {
   document.getElementById("addEditIngredientBtn").addEventListener("click", () => addEditIngredientRow());
   document.getElementById("addEditStepBtn").addEventListener("click", () => addEditStepRow());
   document.getElementById("recalculateMacrosAIBtn").addEventListener("click", recalculateMacrosWithAI);
+
+  // Live 100g preview update when editing weight or macros
+  [
+    "detailEditTotalWeight",
+    "detailEditMacroKcal",
+    "detailEditMacroProt",
+    "detailEditMacroCarb",
+    "detailEditMacroFat",
+    "detailEditMacroFib"
+  ].forEach(id => {
+    document.getElementById(id).addEventListener("input", updateEditPer100Preview);
+  });
 
   // Backup Data Handlers
   document.getElementById("exportDataBtn").addEventListener("click", exportRecipesJSON);
@@ -500,11 +642,26 @@ function renderRecipesGrid() {
     const mealIcon = categoryInfo.emoji;
     const mealLabel = categoryInfo.label;
 
-    const kcal = recipe.macros ? recipe.macros.calories : 0;
-    const protein = recipe.macros ? recipe.macros.protein : 0;
-    const carbs = recipe.macros ? recipe.macros.carbs : 0;
-    const fat = recipe.macros ? recipe.macros.fat : 0;
-    const fiber = recipe.macros ? (recipe.macros.fiber || 0) : 0;
+    const totalWeight = recipe.totalWeight || estimateRecipeWeight(recipe);
+    const totalMacros = recipe.macros || { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 };
+    const displayMacros = state.cardMacroMode === "per100g"
+      ? calculatePer100g(totalMacros, totalWeight)
+      : {
+          calories: Math.round(totalMacros.calories || 0),
+          protein: Math.round(totalMacros.protein || 0),
+          carbs: Math.round(totalMacros.carbs || 0),
+          fat: Math.round(totalMacros.fat || 0),
+          fiber: Math.round(totalMacros.fiber || 0)
+        };
+
+    const kcal = displayMacros.calories;
+    const protein = displayMacros.protein;
+    const carbs = displayMacros.carbs;
+    const fat = displayMacros.fat;
+    const fiber = displayMacros.fiber;
+    const macroCaption = state.cardMacroMode === "per100g"
+      ? "📏 100 g vertė"
+      : `⚖️ Visas (${totalWeight} g)`;
 
     // occasions badges html
     const mealsList = recipe.suitableMeals || [];
@@ -527,11 +684,15 @@ function renderRecipesGrid() {
         
         <div class="recipe-card-meta">
           <span>⏱️ ${recipe.prepTime + recipe.cookTime} min</span>
-          <span>👨‍👩‍👧‍👦 ${recipe.servings} porc.</span>
+          <span>⚖️ ${totalWeight} g</span>
         </div>
 
         <div class="recipe-card-occasions">
           ${occasionsHTML}
+        </div>
+
+        <div class="card-macros-caption">
+          <span>${macroCaption}</span>
         </div>
 
         <div class="card-macros">
@@ -570,9 +731,9 @@ function openRecipeDetails(recipeId) {
   if (!recipe) return;
 
   state.currentRecipeId = recipeId;
-  state.servingMultiplier = 1.0; // reset multiplier
 
   // Set header
+  const detailMealTag = document.getElementById("detailMealTag");
   const categoryInfo = CATEGORY_MAP[recipe.mealType] || CATEGORY_MAP.other;
   detailMealTag.className = `recipe-card-tag tag-${recipe.mealType}`;
   detailMealTag.textContent = categoryInfo.label;
@@ -580,6 +741,8 @@ function openRecipeDetails(recipeId) {
   document.getElementById("detailTitle").textContent = recipe.title;
   document.getElementById("detailImage").src = recipe.image || "";
   
+  const totalWeight = recipe.totalWeight || estimateRecipeWeight(recipe);
+
   // Meta
   document.getElementById("detailPrepTime").innerHTML = `
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
@@ -589,6 +752,7 @@ function openRecipeDetails(recipeId) {
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
     Gaminimas: ${recipe.cookTime} min
   `;
+  document.getElementById("detailTotalWeightMeta").textContent = `⚖️ Bendras svoris: ${totalWeight} g`;
   document.getElementById("detailDescription").textContent = recipe.description || "";
 
   // Set recommended meals (suitableMeals)
@@ -599,34 +763,37 @@ function openRecipeDetails(recipeId) {
   }).join(", ");
   document.getElementById("detailSuitableMeals").textContent = mealsText ? `Rekomenduojama: ${mealsText}` : "";
 
-  // Set Servings Display
-  document.getElementById("servingsDisplay").textContent = recipe.servings;
-
-  // Render Ingredients, Steps, and Macros
+  // Render Ingredients, Steps, and Macros (100g & total)
   updateDetailsModalValues();
 
   openModal("recipeDetailsModal");
 }
 
-// Recalculates and redraws detailed modal values based on servings multiplier
+// Redraws detailed modal values (total dish weight + per 100g macros, ingredients, instructions)
 function updateDetailsModalValues() {
   const recipe = state.recipes.find(r => r.id === state.currentRecipeId);
   if (!recipe) return;
 
-  const mult = state.servingMultiplier;
+  const totalWeight = recipe.totalWeight || estimateRecipeWeight(recipe);
+  const totalMacros = recipe.macros || { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 };
+  const per100 = calculatePer100g(totalMacros, totalWeight);
 
-  // Update Macros
-  const kcal = recipe.macros ? Math.round(recipe.macros.calories * mult) : 0;
-  const protein = recipe.macros ? Math.round(recipe.macros.protein * mult) : 0;
-  const carbs = recipe.macros ? Math.round(recipe.macros.carbs * mult) : 0;
-  const fat = recipe.macros ? Math.round(recipe.macros.fat * mult) : 0;
-  const fiber = recipe.macros ? Math.round((recipe.macros.fiber || 0) * mult) : 0;
+  // Update Weight Badge
+  document.getElementById("detailTotalWeightBadge").textContent = `${totalWeight} g`;
 
-  document.getElementById("detailMacroKcal").textContent = kcal;
-  document.getElementById("detailMacroProt").textContent = protein + "g";
-  document.getElementById("detailMacroCarb").textContent = carbs + "g";
-  document.getElementById("detailMacroFat").textContent = fat + "g";
-  document.getElementById("detailMacroFib").textContent = fiber + "g";
+  // Update Per 100g Macros
+  document.getElementById("detailPer100MacroKcal").textContent = per100.calories;
+  document.getElementById("detailPer100MacroProt").textContent = per100.protein + "g";
+  document.getElementById("detailPer100MacroCarb").textContent = per100.carbs + "g";
+  document.getElementById("detailPer100MacroFat").textContent = per100.fat + "g";
+  document.getElementById("detailPer100MacroFib").textContent = per100.fiber + "g";
+
+  // Update Total Dish Macros
+  document.getElementById("detailTotalMacroKcal").textContent = Math.round(totalMacros.calories || 0);
+  document.getElementById("detailTotalMacroProt").textContent = Math.round(totalMacros.protein || 0) + "g";
+  document.getElementById("detailTotalMacroCarb").textContent = Math.round(totalMacros.carbs || 0) + "g";
+  document.getElementById("detailTotalMacroFat").textContent = Math.round(totalMacros.fat || 0) + "g";
+  document.getElementById("detailTotalMacroFib").textContent = Math.round(totalMacros.fiber || 0) + "g";
 
   // Render Ingredients
   const ingredientsList = document.getElementById("detailIngredientsList");
@@ -638,9 +805,8 @@ function updateDetailsModalValues() {
 
     let amountHTML = "";
     if (ing.amount !== null && ing.amount !== undefined && !isNaN(ing.amount)) {
-      // Float rounding helper
-      const calculatedAmount = Math.round((ing.amount * mult) * 10) / 10;
-      amountHTML = `<span class="ingredient-amount">${calculatedAmount}</span>`;
+      const formattedAmount = Math.round(ing.amount * 10) / 10;
+      amountHTML = `<span class="ingredient-amount">${formattedAmount}</span>`;
     }
 
     item.innerHTML = `
@@ -673,24 +839,6 @@ function updateDetailsModalValues() {
 
     instructionsList.appendChild(item);
   });
-}
-
-// Adjust servings count (+ / -)
-function adjustMultiplier(direction) {
-  const recipe = state.recipes.find(r => r.id === state.currentRecipeId);
-  if (!recipe) return;
-
-  const currentServings = parseInt(document.getElementById("servingsDisplay").textContent);
-  let newServings = currentServings + direction;
-  
-  if (newServings < 1) newServings = 1;
-  if (newServings > 20) newServings = 20;
-
-  document.getElementById("servingsDisplay").textContent = newServings;
-  
-  // Adjust scale multiplier
-  state.servingMultiplier = newServings / recipe.servings;
-  updateDetailsModalValues();
 }
 
 // Delete Active Recipe
@@ -735,7 +883,7 @@ Privalai sugeneruoti tikslią JSON struktūrą pagal šį šabloną:
     - Saldūs desertai ar pyragai turėtų būti siūlomi tik kaip "dessert" ir/arba "snack".),
   "prepTime": 15 (paruošimo laikas minutėmis kaip skaičius, jei nėra - spėk),
   "cookTime": 20 (gaminimo laikas minutėmis kaip skaičius, jei nėra - spėk),
-  "servings": 2 (numatytasis porcijų skaičius kaip skaičius),
+  "totalWeight": 550 (bendras pagaminto patiekalo svoris gramais kaip sveikas skaičius — suskaičiuok sudėdamas visų ingredientų svorius ir įvertindamas terminį apdorojimą, pvz., kad ryžiai/kruopos išvirę pasunkėja, o mėsa kepdama šiek tiek netenka drėgmės),
   "description": "Labai trumpas (1-2 sakinių) recepto aprašymas. Jei sugeneravai receptą iš patiekalo nuotraukos, trumpai paminėk, kad patiekalas atpažintas iš nuotraukos ir paaiškink, kodėl jis maistingas.",
   "ingredients": [
     {
@@ -749,15 +897,15 @@ Privalai sugeneruoti tikslią JSON struktūrą pagal šį šabloną:
     "2 žingsnio aprašymas"
   ],
   "macros": {
-    "calories": 420 (bendras kalorijų kiekis kcal VISOMS porcijoms bendrai kaip skaičius. Jei nurodyta vienai porcijai, padaugink iš porcijų skaičiaus),
-    "protein": 24 (bendras baltymų kiekis gramais kaip skaičius visam receptui),
-    "carbs": 35 (bendras angliavandenių kiekis gramais kaip skaičius visam receptui),
-    "fat": 18 (bendras riebalų kiekis gramais kaip skaičius visam receptui),
-    "fiber": 5 (bendras skaidulų kiekis gramais kaip skaičius visam receptui. Jei nėra nurodyta, įvertink/spėk pagal ingredientus)
+    "calories": 620 (bendras kalorijų kiekis kcal VISAM patiekalui bendrai, t.y. visam "totalWeight" svoriui, kaip skaičius. NE 100 g ir NE vienai porcijai),
+    "protein": 38 (bendras baltymų kiekis gramais kaip skaičius visam patiekalui),
+    "carbs": 45 (bendras angliavandenių kiekis gramais kaip skaičius visam patiekalui),
+    "fat": 24 (bendras riebalų kiekis gramais kaip skaičius visam patiekalui),
+    "fiber": 6 (bendras skaidulų kiekis gramais kaip skaičius visam patiekalui. Jei nėra nurodyta, įvertink/spėk pagal ingredientus)
   }
 }
 
-Nustatyk makroelementus pagal geriausius kulinarinius/nutritinius standartus, jei jie nėra tiesiogiai parašyti recepte. Apskaičiuok makroelementus VISAM nurodytam porcijų skaičiui bendrai, o ne vienai porcijai.
+Nustatyk bendrą pagaminto patiekalo svorį ("totalWeight" gramais) ir makroelementus pagal geriausius kulinarinius/nutritinius standartus. Apskaičiuok makroelementus VISAM pagamintam patiekalui bendrai (visam "totalWeight" kiekiui), o programėlė pati iš to apskaičiuos 100 g vertes.
 
 Grąžink tik ir TIKTAI validų JSON failą. Nenaudok jokių papildomų žodžių, komentarų ar markdown žymių prieš ar po JSON objekto.
 `;
@@ -885,6 +1033,11 @@ Grąžink tik ir TIKTAI validų JSON failą. Nenaudok jokių papildomų žodži�
     if (!parsedRecipe.suitableMeals || !Array.isArray(parsedRecipe.suitableMeals)) {
       parsedRecipe.suitableMeals = ["lunch", "dinner"];
     }
+    if (!parsedRecipe.totalWeight || isNaN(parsedRecipe.totalWeight) || Number(parsedRecipe.totalWeight) <= 0) {
+      parsedRecipe.totalWeight = estimateRecipeWeight(parsedRecipe);
+    } else {
+      parsedRecipe.totalWeight = Math.round(Number(parsedRecipe.totalWeight));
+    }
 
     // Add to recipes array
     state.recipes.unshift(parsedRecipe);
@@ -938,8 +1091,9 @@ function importRecipesJSON(event) {
           state.recipes = imported;
         }
 
-        // Migrate imported recipes to new categories and occasions
+        // Migrate imported recipes to new categories, occasions, and weights
         migrateToNewCategories();
+        migrateRecipeWeights();
 
         // Migrate imported recipes to include fiber if missing
         state.recipes.forEach(recipe => {
@@ -1037,7 +1191,7 @@ function enterEditMode() {
   document.getElementById("detailEditPrepTime").value = recipe.prepTime !== undefined ? recipe.prepTime : 0;
   document.getElementById("detailEditCookTime").value = recipe.cookTime !== undefined ? recipe.cookTime : 0;
   document.getElementById("detailEditDescription").value = recipe.description || "";
-  document.getElementById("detailEditServings").value = recipe.servings !== undefined ? recipe.servings : 2;
+  document.getElementById("detailEditTotalWeight").value = recipe.totalWeight || estimateRecipeWeight(recipe);
 
   // Prepopulate checkboxes for suitableMeals
   const suitable = recipe.suitableMeals || [];
@@ -1054,6 +1208,9 @@ function enterEditMode() {
   document.getElementById("detailEditMacroFat").value = recipe.macros ? (recipe.macros.fat || 0) : 0;
   document.getElementById("detailEditMacroFib").value = recipe.macros ? (recipe.macros.fiber || 0) : 0;
 
+  // Update live 100g preview
+  updateEditPer100Preview();
+
   // Deep copy ingredients and instructions to edit state arrays
   editIngredients = recipe.ingredients ? recipe.ingredients.map(ing => ({ ...ing })) : [];
   editInstructions = recipe.instructions ? [...recipe.instructions] : [];
@@ -1061,6 +1218,22 @@ function enterEditMode() {
   // Render editable lists
   renderEditIngredientsList();
   renderEditInstructionsList();
+}
+
+function updateEditPer100Preview() {
+  const totalWeight = parseFloat(document.getElementById("detailEditTotalWeight").value) || 0;
+  const macros = {
+    calories: parseFloat(document.getElementById("detailEditMacroKcal").value) || 0,
+    protein: parseFloat(document.getElementById("detailEditMacroProt").value) || 0,
+    carbs: parseFloat(document.getElementById("detailEditMacroCarb").value) || 0,
+    fat: parseFloat(document.getElementById("detailEditMacroFat").value) || 0,
+    fiber: parseFloat(document.getElementById("detailEditMacroFib").value) || 0
+  };
+  const per100 = calculatePer100g(macros, totalWeight);
+  const el = document.getElementById("editPer100Values");
+  if (el) {
+    el.textContent = `${per100.calories} kcal · ${per100.protein}g balt. · ${per100.carbs}g angl. · ${per100.fat}g rieb. · ${per100.fiber}g skaid.`;
+  }
 }
 
 function exitEditMode() {
@@ -1160,7 +1333,6 @@ function saveRecipeEdits() {
   const prepTime = parseInt(document.getElementById("detailEditPrepTime").value) || 0;
   const cookTime = parseInt(document.getElementById("detailEditCookTime").value) || 0;
   const description = document.getElementById("detailEditDescription").value.trim();
-  const servings = parseInt(document.getElementById("detailEditServings").value) || 2;
 
   // Read recommended meal checkboxes
   const suitableMeals = [];
@@ -1183,6 +1355,12 @@ function saveRecipeEdits() {
   // Filter out empty steps
   const finalInstructions = editInstructions.filter(step => step.trim() !== "");
 
+  // Read total weight (fallback to estimated weight if empty/invalid)
+  const rawWeight = parseFloat(document.getElementById("detailEditTotalWeight").value);
+  const totalWeight = rawWeight && rawWeight > 0
+    ? Math.round(rawWeight)
+    : estimateRecipeWeight({ ingredients: finalIngredients, macros: { calories } });
+
   // Update recipe object in state
   const updatedRecipe = {
     ...state.recipes[recipeIndex],
@@ -1191,7 +1369,7 @@ function saveRecipeEdits() {
     prepTime,
     cookTime,
     description,
-    servings,
+    totalWeight,
     suitableMeals,
     ingredients: finalIngredients,
     instructions: finalInstructions,
@@ -1225,11 +1403,16 @@ function saveRecipeEdits() {
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
     Gaminimas: ${cookTime} min
   `;
+  document.getElementById("detailTotalWeightMeta").textContent = `⚖️ Bendras svoris: ${totalWeight} g`;
   document.getElementById("detailDescription").textContent = description;
-  document.getElementById("servingsDisplay").textContent = servings;
 
-  // Reset serving multiplier and update dynamic details modal values
-  state.servingMultiplier = 1.0;
+  const mealsText = suitableMeals.map(mealKey => {
+    const info = MEAL_OCCASIONS[mealKey];
+    return info ? `${info.label} ${info.emoji}` : mealKey;
+  }).join(", ");
+  document.getElementById("detailSuitableMeals").textContent = mealsText ? `Rekomenduojama: ${mealsText}` : "";
+
+  // Update dynamic details modal values (100g & total)
   updateDetailsModalValues();
 
   // Exit edit mode panel view
@@ -1263,8 +1446,8 @@ async function recalculateMacrosWithAI() {
   }).join("\n");
 
   const promptText = `Esi profesionalus virtuvės šefas ir mitybos specialistas.
-Apskaičiuok šio patiekalo bendrą maistinę vertę (visam patiekalui bendrai, o ne vienai porcijai) pagal jo pavadinimą ir ingredientus.
-Svarbu: įvertink kiekvieno ingrediento svorį/kiekį ir atitinkamai paskaičiuok kalorijas, baltymus, angliavandenius, riebalus ir skaidulas.
+Apskaičiuok šio pagaminto patiekalo bendrą svorį gramais ("totalWeight") ir bendrą maistinę vertę VISAM patiekalui bendrai (NE 100 g ir NE vienai porcijai) pagal jo pavadinimą ir ingredientus.
+Svarbu: įvertink kiekvieno ingrediento svorį/kiekį bei terminio apdorojimo pokyčius (pvz., virti ryžiai ar kruopos pasunkėja sugėrę vandenį, o kepta mėsa šiek tiek netenka drėgmės) ir atitinkamai paskaičiuok bendrą svorį, kalorijas, baltymus, angliavandenius, riebalus ir skaidulas.
 
 Patiekalas: ${title || "Nenurodytas patiekalas"}
 Ingredientai:
@@ -1272,11 +1455,12 @@ ${ingredientsText}
 
 Privalai sugeneruoti tikslią JSON struktūrą pagal šį šabloną:
 {
-  "calories": 420,
-  "protein": 24,
-  "carbs": 35,
-  "fat": 18,
-  "fiber": 5
+  "totalWeight": 550,
+  "calories": 620,
+  "protein": 38,
+  "carbs": 45,
+  "fat": 24,
+  "fiber": 6
 }
 
 Grąžink tik ir TIKTAI validų JSON failą. Nenaudok jokių papildomų žodžių, komentarų ar markdown žymių prieš ar po JSON objekto.`;
@@ -1340,15 +1524,20 @@ Grąžink tik ir TIKTAI validų JSON failą. Nenaudok jokių papildomų žodži�
 
   try {
     const cleanJSON = textResponse.replace(/```json/g, "").replace(/```/g, "").trim();
-    const macros = JSON.parse(cleanJSON);
+    const result = JSON.parse(cleanJSON);
 
-    document.getElementById("detailEditMacroKcal").value = Math.round(macros.calories || 0);
-    document.getElementById("detailEditMacroProt").value = Math.round(macros.protein || 0);
-    document.getElementById("detailEditMacroCarb").value = Math.round(macros.carbs || 0);
-    document.getElementById("detailEditMacroFat").value = Math.round(macros.fat || 0);
-    document.getElementById("detailEditMacroFib").value = Math.round(macros.fiber || 0);
+    if (result.totalWeight && !isNaN(result.totalWeight) && Number(result.totalWeight) > 0) {
+      document.getElementById("detailEditTotalWeight").value = Math.round(Number(result.totalWeight));
+    }
+    document.getElementById("detailEditMacroKcal").value = Math.round(result.calories || 0);
+    document.getElementById("detailEditMacroProt").value = Math.round(result.protein || 0);
+    document.getElementById("detailEditMacroCarb").value = Math.round(result.carbs || 0);
+    document.getElementById("detailEditMacroFat").value = Math.round(result.fat || 0);
+    document.getElementById("detailEditMacroFib").value = Math.round(result.fiber || 0);
+
+    updateEditPer100Preview();
     
-    console.log("Sėkmingai atnaujinti makroelementai:", macros);
+    console.log("Sėkmingai atnaujinti svoris ir makroelementai:", result);
   } catch (err) {
     console.error("Klaida analizuojant maistinės vertės atsakymą:", err, textResponse);
     alert("Nepavyko teisingai apdoroti AI atsakymo. Bandykite dar kartą.");

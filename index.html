@@ -64,6 +64,14 @@
         <button class="filter-btn" data-filter="dessert">Desertai 🍰</button>
         <button class="filter-btn" data-filter="other">Kita 🍽️</button>
       </div>
+
+      <div class="macro-view-bar">
+        <span class="macro-view-label">⚖️ Rodyti kortelėse:</span>
+        <div class="macro-view-toggle" id="cardMacroModeToggle">
+          <button type="button" class="macro-toggle-btn active" data-mode="per100g">100 g</button>
+          <button type="button" class="macro-toggle-btn" data-mode="total">Visas svoris</button>
+        </div>
+      </div>
     </section>
 
     <!-- Recipes Grid -->
@@ -198,7 +206,7 @@
       <div class="modal-body">
         <!-- Normal Details View -->
         <div id="detailsViewNormal">
-          <!-- Summary details (Time, Servings) -->
+          <!-- Summary details (Time, Total Weight) -->
           <div class="modal-recipe-meta">
             <span id="detailPrepTime">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
@@ -208,6 +216,9 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
               Gaminimas: 20 min
             </span>
+            <span id="detailTotalWeightMeta">
+              ⚖️ Bendras svoris: 0 g
+            </span>
             <p id="detailDescription" class="recipe-detail-description">
               Trumpas aprašymas apie receptą ir kodėl jis sveikas ar tinka tam valgiui.
             </p>
@@ -216,41 +227,66 @@
             </p>
           </div>
 
-          <!-- Portion calculator row -->
-          <div class="servings-scale-box">
-            <div class="servings-label">
-              👨‍👩‍👧‍👦 Porcijų kiekis recepte:
-            </div>
-            <div class="servings-control">
-              <button class="servings-btn" id="servingsMinus">-</button>
-              <span class="servings-count" id="servingsDisplay">2</span>
-              <button class="servings-btn" id="servingsPlus">+</button>
-            </div>
-          </div>
-
-          <!-- Macro breakdown display -->
+          <!-- Macro breakdown display (Total weight & per 100g) -->
           <div class="macro-details-container">
-            <h3 class="section-title">Nutritinė vertė (iš viso pasirinktoms porcijoms)</h3>
-            <div class="macro-details-grid">
-              <div class="macro-detail-card detail-kcal">
-                <span class="macro-detail-val" id="detailMacroKcal">350</span>
-                <span class="macro-detail-lbl">Kalorijos</span>
+            <h3 class="section-title">Maistinė vertė</h3>
+
+            <!-- Per 100g -->
+            <div class="macro-subsection">
+              <div class="macro-subsection-header">
+                <span class="macro-subsection-title">📏 100 g patiekalo</span>
               </div>
-              <div class="macro-detail-card detail-prot">
-                <span class="macro-detail-val" id="detailMacroProt">24g</span>
-                <span class="macro-detail-lbl">Baltymai</span>
+              <div class="macro-details-grid macro-compact-grid">
+                <div class="macro-detail-card detail-kcal">
+                  <span class="macro-detail-val" id="detailPer100MacroKcal">0</span>
+                  <span class="macro-detail-lbl">Kcal</span>
+                </div>
+                <div class="macro-detail-card detail-prot">
+                  <span class="macro-detail-val" id="detailPer100MacroProt">0g</span>
+                  <span class="macro-detail-lbl">Baltymai</span>
+                </div>
+                <div class="macro-detail-card detail-carb">
+                  <span class="macro-detail-val" id="detailPer100MacroCarb">0g</span>
+                  <span class="macro-detail-lbl">Angliav.</span>
+                </div>
+                <div class="macro-detail-card detail-fat">
+                  <span class="macro-detail-val" id="detailPer100MacroFat">0g</span>
+                  <span class="macro-detail-lbl">Riebalai</span>
+                </div>
+                <div class="macro-detail-card detail-fib">
+                  <span class="macro-detail-val" id="detailPer100MacroFib">0g</span>
+                  <span class="macro-detail-lbl">Skaidulos</span>
+                </div>
               </div>
-              <div class="macro-detail-card detail-carb">
-                <span class="macro-detail-val" id="detailMacroCarb">8g</span>
-                <span class="macro-detail-lbl">Angliav.</span>
+            </div>
+
+            <!-- Total dish weight -->
+            <div class="macro-subsection">
+              <div class="macro-subsection-header">
+                <span class="macro-subsection-title">⚖️ Visas patiekalas</span>
+                <span class="weight-pill" id="detailTotalWeightBadge">0 g</span>
               </div>
-              <div class="macro-detail-card detail-fat">
-                <span class="macro-detail-val" id="detailMacroFat">26g</span>
-                <span class="macro-detail-lbl">Riebalai</span>
-              </div>
-              <div class="macro-detail-card detail-fib">
-                <span class="macro-detail-val" id="detailMacroFib">0g</span>
-                <span class="macro-detail-lbl">Skaidulos</span>
+              <div class="macro-details-grid macro-compact-grid">
+                <div class="macro-detail-card detail-kcal">
+                  <span class="macro-detail-val" id="detailTotalMacroKcal">0</span>
+                  <span class="macro-detail-lbl">Kcal</span>
+                </div>
+                <div class="macro-detail-card detail-prot">
+                  <span class="macro-detail-val" id="detailTotalMacroProt">0g</span>
+                  <span class="macro-detail-lbl">Baltymai</span>
+                </div>
+                <div class="macro-detail-card detail-carb">
+                  <span class="macro-detail-val" id="detailTotalMacroCarb">0g</span>
+                  <span class="macro-detail-lbl">Angliav.</span>
+                </div>
+                <div class="macro-detail-card detail-fat">
+                  <span class="macro-detail-val" id="detailTotalMacroFat">0g</span>
+                  <span class="macro-detail-lbl">Riebalai</span>
+                </div>
+                <div class="macro-detail-card detail-fib">
+                  <span class="macro-detail-val" id="detailTotalMacroFib">0g</span>
+                  <span class="macro-detail-lbl">Skaidulos</span>
+                </div>
               </div>
             </div>
           </div>
@@ -337,17 +373,18 @@
 
           <div class="form-group edit-servings-box">
             <div class="servings-label" style="margin-bottom: 0;">
-              👨‍👩‍👧‍👦 Recepto porcijos:
+              ⚖️ Bendras patiekalo svoris (g):
             </div>
-            <div>
-              <input type="number" class="form-input" id="detailEditServings" min="1" max="20" style="max-width: 100px;">
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+              <input type="number" class="form-input" id="detailEditTotalWeight" min="1" max="20000" style="max-width: 120px; text-align: center;">
+              <span style="color: var(--text-secondary); font-weight: 700;">g</span>
             </div>
           </div>
 
           <!-- Edit Macros Grid -->
           <div class="macro-details-container">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-              <h3 class="section-title" style="margin-bottom: 0;">Nutritinė vertė (visam receptui bendrai)</h3>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; gap: 0.5rem; flex-wrap: wrap;">
+              <h3 class="section-title" style="margin-bottom: 0;">Maistinė vertė (visam patiekalui)</h3>
               <button type="button" class="btn btn-secondary btn-small" id="recalculateMacrosAIBtn" style="margin-top: 0;">Perskaičiuoti su AI ✨</button>
             </div>
             <div class="macro-details-grid edit-macros-grid">
@@ -371,6 +408,12 @@
                 <label class="form-label edit-macro-label">Skaid. (g)</label>
                 <input type="number" class="form-input edit-macro-input" id="detailEditMacroFib">
               </div>
+            </div>
+
+            <!-- Live calculated 100g preview in edit mode -->
+            <div class="edit-per100-preview" id="editPer100Preview">
+              <span class="edit-per100-label">📏 100 g automatiškai:</span>
+              <span class="edit-per100-values" id="editPer100Values">0 kcal · 0g balt. · 0g angl. · 0g rieb. · 0g skaid.</span>
             </div>
           </div>
 

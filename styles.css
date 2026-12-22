@@ -306,6 +306,53 @@ header {
   box-shadow: 0 4px 10px rgba(249, 115, 22, 0.2);
 }
 
+/* Macro View Mode Bar (100g vs Total Weight) */
+.macro-view-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.macro-view-label {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.macro-view-toggle {
+  display: inline-flex;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 0.2rem;
+  gap: 0.2rem;
+}
+
+.macro-toggle-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  padding: 0.4rem 0.9rem;
+  border-radius: calc(var(--radius-md) - 2px);
+  font-family: var(--font-main);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: var(--transition-smooth);
+}
+
+.macro-toggle-btn:hover {
+  color: var(--text-white);
+}
+
+.macro-toggle-btn.active {
+  background: var(--primary-grad);
+  color: var(--text-white);
+  box-shadow: 0 2px 8px rgba(249, 115, 22, 0.25);
+}
+
 /* Recipes Grid */
 .recipes-grid {
   display: grid;
@@ -463,6 +510,18 @@ header {
 }
 
 /* Card Macros Grid */
+.card-macros-caption {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  margin-bottom: 0.4rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
 .card-macros {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -635,6 +694,61 @@ header {
 /* Macro Details Row */
 .macro-details-container {
   margin-bottom: 2.5rem;
+}
+
+.macro-subsection {
+  margin-bottom: 1.25rem;
+}
+
+.macro-subsection:last-child {
+  margin-bottom: 0;
+}
+
+.macro-subsection-header {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.6rem;
+}
+
+.macro-subsection-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.weight-pill {
+  background: rgba(249, 115, 22, 0.15);
+  color: #fb923c;
+  border: 1px solid rgba(249, 115, 22, 0.3);
+  border-radius: 999px;
+  padding: 0.15rem 0.65rem;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.edit-per100-preview {
+  margin-top: 0.85rem;
+  padding: 0.7rem 1rem;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px dashed var(--border-color);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.edit-per100-label {
+  color: var(--text-secondary);
+  font-weight: 700;
+}
+
+.edit-per100-values {
+  color: #fbbf24;
+  font-weight: 700;
 }
 
 .section-title {
@@ -1478,6 +1592,46 @@ header {
   
   .macro-details-grid {
     gap: 0.5rem;
+  }
+
+  .macro-compact-grid {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 0.35rem;
+  }
+
+  .macro-compact-grid .detail-fib {
+    grid-column: span 1;
+  }
+
+  .macro-compact-grid .macro-detail-card {
+    padding: 0.5rem 0.2rem;
+  }
+
+  .macro-compact-grid .macro-detail-val {
+    font-size: 0.95rem;
+  }
+
+  .macro-compact-grid .macro-detail-lbl {
+    font-size: 0.55rem;
+    letter-spacing: 0;
+  }
+
+  .macro-view-bar {
+    justify-content: space-between;
+  }
+
+  .macro-view-label {
+    font-size: 0.75rem;
+  }
+
+  .macro-toggle-btn {
+    padding: 0.35rem 0.75rem;
+    font-size: 0.75rem;
+  }
+
+  .card-macros-caption {
+    font-size: 0.6rem;
+    margin-bottom: 0.3rem;
   }
   
   .macro-detail-card {
